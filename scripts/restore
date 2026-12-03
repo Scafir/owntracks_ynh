@@ -17,6 +17,16 @@ if [ -f "$install_dir/www/config/config.js" ]; then
 fi
 
 #=================================================
+# RESTORE THE DATA DIR
+#=================================================
+# Location history is declared in scripts/backup; restoring only the app
+# directory would silently drop rec/, last/, ghash/, photos/, waypoints/ and
+# tours/ from a restored installation.
+ynh_script_progression "Restoring the app data directory..."
+
+ynh_restore "$data_dir"
+
+#=================================================
 # RESTORE SYSTEM CONFIGURATIONS
 #=================================================
 ynh_script_progression "Restoring system configurations related to $app..."
