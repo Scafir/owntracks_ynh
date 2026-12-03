@@ -4,24 +4,39 @@ source _common.sh
 source /usr/share/yunohost/helpers
 
 #=================================================
-# DOWNLOAD, CHECK AND UNPACK SOURCE
+# DOWNLOAD, CHECK AND UNPACK SOURCES
 #=================================================
 ynh_script_progression "Setting up source files..."
 
+# Prebuilt frontend (official release asset); no JavaScript build toolchain.
 ynh_setup_source --dest_dir="$install_dir/www"
 
-chmod -R o-rwx "$install_dir"
-chown -R "$app:www-data" "$install_dir"
+# Reference the optional admin override file (www/config/config.local.js)
+# from index.html; the file itself is optional and never created by the app.
+owntracks_patch_frontend_index
 
 #=================================================
 # ADD A CONFIGURATION
 #=================================================
 ynh_script_progression "Adding configuration files..."
 
-ynh_config_add --template="config.example.js" --destination="$install_dir/www/config/config.js"
-_expose_config_js
+# .env via the guarded helper: never writes through an app-writable symlink
+# and drops any stale checksum (no config diffs in logs). The root-controlled
+# broker directory is prepared first so every later snapshot/write has its
+# anchor, even if the shipped frontend already contains a config.js.
+owntracks_prepare_broker_env
+owntracks_regenerate_env
 
-ynh_config_add --template="env" --destination="$install_dir/.env"
+# Frontend config (fresh install: nothing to preserve); failure here is
+# fatal — the app would be installed with a broken web config.
+owntracks_update_frontend_config || ynh_die "The generated frontend config could not be installed safely."
+
+#=================================================
+# SECURE FILES AND DIRECTORIES
+#=================================================
+ynh_script_progression "Securing files and directories..."
+
+owntracks_secure_install_dir
 
 #=================================================
 # SYSTEM CONFIGURATION

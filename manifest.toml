@@ -17,13 +17,16 @@ website = "https://owntracks.org/"
 code = "https://github.com/owntracks/frontend"
 
 [integration]
-yunohost = ">= 12.0.9"
+yunohost = ">= 13.0"
 helpers_version = "2.1"
 architectures = ["amd64", "arm64"]
 multi_instance = true
 
 ldap = false
-sso = false
+# The Recorder's proxied routes are protected by the YunoHost SSO (access
+# control for the frontend and the HTTP API), and the SSO user identity is
+# forwarded to the Recorder.
+sso = true
 
 disk = "50M"
 ram.build = "50M"
@@ -56,6 +59,8 @@ ram.runtime = "50M"
     [resources.sources.main]
     url = "https://github.com/owntracks/frontend/releases/download/v2.15.3/v2.15.3-dist.zip"
     sha256 = "005cfd0146426f581cd555b44e0a17d1d08c7dfcc43af72ce01852f48ea25387"
+    # The official prebuilt release asset ships one top-level 'dist/' directory
+    # which is stripped so that its contents land directly in the web root.
     in_subdir = true
 
     autoupdate.strategy = "latest_github_release"
@@ -70,10 +75,6 @@ ram.runtime = "50M"
 
     [resources.permissions]
     main.url = "/"
-    api.url = "/api"
-    api.auth_header = false
-    api.show_tile = false
-    api.protected= true
 
     [resources.ports]
 

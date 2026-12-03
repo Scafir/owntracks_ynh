@@ -7,6 +7,11 @@ Type=simple
 User=__APP__
 Group=__APP__
 EnvironmentFile=__INSTALL_DIR__/.env
+# Optional root-only override for MQTT broker credentials, kept outside the
+# app-writable install directory (root-controlled /etc/owntracks/<app>/). If
+# present, its values win over .env (files are read in order). Secrets must
+# only be set here, never in .env, and are never logged.
+EnvironmentFile=-/etc/owntracks/__APP__/broker.env
 ExecStart=/usr/sbin/ot-recorder
 StandardOutput=append:/var/log/__APP__/__APP__.log
 StandardError=inherit

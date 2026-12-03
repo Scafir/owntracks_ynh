@@ -10,6 +10,10 @@ ynh_script_progression "Removing system configurations related to $app..."
 
 ynh_config_remove_nginx
 
+# Remove the root-controlled MQTT broker configuration.
+ynh_safe_rm "/etc/owntracks/$app"
+rmdir --ignore-fail-on-non-empty "/etc/owntracks" 2>/dev/null || true
+
 ynh_systemctl --service="$app" --action="stop"
 yunohost service remove "$app"
 

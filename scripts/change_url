@@ -4,6 +4,24 @@ source _common.sh
 source /usr/share/yunohost/helpers
 
 #=================================================
+# SNAPSHOT THE CURRENT FRONTEND CONFIG STATE
+#=================================================
+# Before anything is modified: if the current frontend config cannot be
+# preserved safely, abort the URL change instead of overwriting it.
+owntracks_prepare_broker_dir
+if [ -e "$install_dir/www/config/config.js" ]; then
+    frontend_state_snap="$recorder_broker_dir/.config.js.change-url.$$"
+    frontend_snap_i=2
+    while [ -e "$frontend_state_snap" ] || [ -L "$frontend_state_snap" ]; do
+        frontend_state_snap="$recorder_broker_dir/.config.js.change-url.$$.$frontend_snap_i"
+        frontend_snap_i=$((frontend_snap_i + 1))
+    done
+    if ! owntracks_safe_copy_to_etc "$install_dir/www/config/config.js" "$frontend_state_snap"; then
+        ynh_die "The current frontend config could not be snapshotted safely; aborting the URL change before anything is modified."
+    fi
+fi
+
+#=================================================
 # MODIFY URL IN NGINX CONF
 #=================================================
 ynh_script_progression "Updating NGINX web server configuration..."
@@ -15,28 +33,46 @@ ynh_config_change_url_nginx
 #=================================================
 ynh_script_progression "Updating $app's configuration with the new URL..."
 
-# Regenerate .env so OTR_HTTPPREFIX uses the new domain/path. Refuse to
-# write through a symlink, matching the safe-write discipline used by the
-# install and upgrade scripts.
-if [ -L "$install_dir/.env" ]; then
-    ynh_die "$install_dir/.env is a symlink; refusing to write the Recorder configuration through it."
+# Capture an explicit, non-default OTR_STORAGEDIR from the current .env so it
+# survives the regeneration below (history is never moved or shadowed).
+if [ -f "$install_dir/.env" ]; then
+    owntracks_capture_storagedir "$install_dir/.env" "$recorder_broker_dir/.storagedir"
 fi
-ynh_config_add --template="env" --destination="$install_dir/.env" \
-    || ynh_die "The Recorder configuration could not be generated for the new URL."
 
-# Regenerate the frontend config with the new baseUrl/basePath and make it
-# readable by nginx (ynh_config_add creates it owned by $app with 0600).
-ynh_config_add --template="config.example.js" --destination="$install_dir/www/config/config.js" \
-    || ynh_die "The frontend config could not be generated for the new URL."
-_expose_config_js
+# .env with the new OTR_HTTPPREFIX: checksum dropped and symlink destinations
+# refused inside the helper (no config diffs in logs). The root-controlled
+# broker.env is intentionally left untouched: it holds MQTT credentials
+# independent of the app's URL.
+owntracks_regenerate_env
+if [ -s "$recorder_broker_dir/.storagedir" ]; then
+    owntracks_apply_storagedir "$recorder_broker_dir/.storagedir" "$install_dir/.env" || ynh_die "The preserved OTR_STORAGEDIR could not be applied; the pending capture was kept in $recorder_broker_dir/.storagedir — rerun the URL change."
+    ynh_safe_rm "$recorder_broker_dir/.storagedir"
+fi
 
 #=================================================
-# RELOAD NGINX AND START THE APP
+# APPLY THE FRONTEND CONFIG (LAST MODIFICATION)
 #=================================================
-ynh_script_progression "Starting $app and reloading NGINX web server..."
-
+# Failure-surface minimization: every step that can fail (nginx switch,
+# recorder environment regeneration, service restart with the new
+# OTR_HTTPPREFIX) runs BEFORE the frontend apply, so a failure there aborts
+# with the old frontend still in place. The frontend apply is deliberately
+# the LAST modification: if it fails, the deployed config.js is left
+# untouched and the pre-modification state snapshot stays preserved in
+# /etc/owntracks/<app>/ — rerun the URL change after fixing the issue.
+#
+# Rollback semantics (verified against YunoHost core, src/app.py, and
+# confirmed on a live guest): when the change_url script fails, YunoHost
+# restores the core nginx configuration and the domain/path settings, but
+# NOT files the script itself wrote (frontend config, .env) — no automatic
+# rollback beyond that, and this script makes no claim of transactional
+# atomicity across steps.
 ynh_systemctl --service="$app" --action="restart"
-ynh_systemctl --service=nginx --action="reload"
+
+#=================================================
+# APPLY THE FRONTEND CONFIG (LAST MODIFICATION)
+#=================================================
+owntracks_update_frontend_config "${frontend_state_snap:-}" "$old_domain" "$old_path" || ynh_die "The frontend config could not be rendered/installed for the new URL; the switch is incomplete. The previous frontend config was preserved in /etc/owntracks/<app>/ — rerun the URL change after fixing the issue."
+ynh_safe_rm "${frontend_state_snap:-}"
 
 #=================================================
 # END OF SCRIPT

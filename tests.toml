@@ -3,3 +3,13 @@
 test_format = 1.0
 
 [default]
+
+# Deferred: upgrading from 2.15.3~ynh2 (commit f448429) cannot be tested
+# automatically. That version installs ot-recorder through the upstream APT
+# extra, which has no working Debian 13 (Trixie) repository, so the old
+# package deterministically fails to install on a clean Trixie guest and
+# package_check reports a failure before the upgrade step is even exercised.
+# Re-enable once a realistic fixture exists (e.g. a synthetic old
+# configuration/package prepared after a regular install, as done in local
+# testing).
+# test_upgrade_from.f448429.name = "Upgrade from 2.15.3~ynh2"

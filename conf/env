@@ -6,6 +6,10 @@ OTR_STORAGEDIR=__DATA_DIR__
 OTR_SERVERLABEL=OwnTrack
 
 # MQTT
+# MQTT is disabled at runtime (OTR_PORT=0). To connect the Recorder to an
+# external, authenticated broker that you manage yourself, set OTR_HOST,
+# OTR_PORT, OTR_USER and OTR_PASS in the root-only override file
+# /etc/owntracks/<app>/broker.env; its values take precedence over this one.
 #OTR_HOST=127.0.0.1
 OTR_PORT=0
 #OTR_USER
