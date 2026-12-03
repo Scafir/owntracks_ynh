@@ -11,6 +11,34 @@ ynh_script_progression "Updating NGINX web server configuration..."
 ynh_config_change_url_nginx
 
 #=================================================
+# UPDATE THE APP CONFIGURATION (DOMAIN/PATH)
+#=================================================
+ynh_script_progression "Updating $app's configuration with the new URL..."
+
+# Regenerate .env so OTR_HTTPPREFIX uses the new domain/path. Refuse to
+# write through a symlink, matching the safe-write discipline used by the
+# install and upgrade scripts.
+if [ -L "$install_dir/.env" ]; then
+    ynh_die "$install_dir/.env is a symlink; refusing to write the Recorder configuration through it."
+fi
+ynh_config_add --template="env" --destination="$install_dir/.env" \
+    || ynh_die "The Recorder configuration could not be generated for the new URL."
+
+# Regenerate the frontend config with the new baseUrl/basePath and make it
+# readable by nginx (ynh_config_add creates it owned by $app with 0600).
+ynh_config_add --template="config.example.js" --destination="$install_dir/www/config/config.js" \
+    || ynh_die "The frontend config could not be generated for the new URL."
+_expose_config_js
+
+#=================================================
+# RELOAD NGINX AND START THE APP
+#=================================================
+ynh_script_progression "Starting $app and reloading NGINX web server..."
+
+ynh_systemctl --service="$app" --action="restart"
+ynh_systemctl --service=nginx --action="reload"
+
+#=================================================
 # END OF SCRIPT
 #=================================================
 
